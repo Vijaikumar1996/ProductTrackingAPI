@@ -222,6 +222,8 @@ public class HubService : IHubService
 
         _context.ScanTransactions.Add(scanTransaction);
 
+        huItem.Status = "RECEIVING";
+        huItem.UpdatedAt = DateTime.UtcNow;
 
         // Update Sale Order received count
         saleOrder.ReceivedHuCount =
@@ -786,7 +788,21 @@ public class HubService : IHubService
 
                 saleOrder.ReceivedAt =
                     DateTime.UtcNow;
+
+
+                var huItems =
+            await _context.HuItems
+            .Where(x =>
+            x.SaleOrderId == saleOrder.Id)
+            .ToListAsync();
+
+                foreach (var huItem in huItems)
+                {
+                    huItem.Status = "RECEIVED";
+                    huItem.UpdatedAt = DateTime.UtcNow;
+                }
             }
+        
 
 
             // -----------------------------------------

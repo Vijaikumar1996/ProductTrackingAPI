@@ -105,10 +105,10 @@ namespace ProductTrackingAPI.Services
 
             var data = await query
                 .OrderByDescending(x => x.ShipmentDate)
-                .Skip(
-                    (request.PageNumber - 1)
-                    * request.PageSize)
-                .Take(request.PageSize)
+                //.Skip(
+                //    (request.PageNumber - 1)
+                //    * request.PageSize)
+                //.Take(request.PageSize)
                 .ToListAsync();
 
             return new PagedResponse<MisReportDto>
