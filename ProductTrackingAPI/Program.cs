@@ -1,4 +1,3 @@
-using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -8,6 +7,7 @@ using ProductTrackingAPI.Data;
 using ProductTrackingAPI.Interface;
 using ProductTrackingAPI.Middleware;
 using ProductTrackingAPI.Services;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -69,6 +69,14 @@ builder.Services.AddScoped<IDeliveryService,DeliveryService>();
 builder.Services.AddScoped<IScanHistoryService, ScanHistoryService>();
 builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IAuditService, AuditService>();
+
+builder.Services.AddScoped<IPackingListParser, KonePackingListParser>();
+
+builder.Services.AddScoped<
+    IPackingListExcelGenerator,
+    PackingListExcelGenerator>();
+
+builder.Services.AddScoped<PackingListConverter>();
 
 var allowedOrigins = builder.Configuration
     .GetSection("Cors:AllowedOrigins")
