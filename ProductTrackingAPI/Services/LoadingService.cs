@@ -101,11 +101,9 @@ public class LoadingService : ILoadingService
 
             saleOrder.LoadedHuCount += 1;
 
-            saleOrder.Status =
-                saleOrder.LoadedHuCount ==
-                saleOrder.ReceivedHuCount
-                    ? "LOADED"
-                    : "LOADING";
+            saleOrder.Status = "LOADING";
+
+
 
             saleOrder.UpdatedAt =
                 DateTime.UtcNow;

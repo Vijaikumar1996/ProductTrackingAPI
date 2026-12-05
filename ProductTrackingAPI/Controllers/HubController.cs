@@ -19,14 +19,6 @@ public class HubController : ControllerBase
         _hubService = hubService;
     }
 
-    [HttpGet("saleorders")]
-    public async Task<IActionResult> GetSaleOrders()
-    {
-        var result =
-            await _hubService.GetSaleOrdersAsync();
-
-        return Ok(result);
-    }
 
     [HttpGet("trucks")]
     public async Task<IActionResult> GetHubTrucks()
@@ -37,34 +29,7 @@ public class HubController : ControllerBase
         return Ok(result);
     }
 
-
-    [HttpGet("saleorder/{saleOrderId}")]
-    public async Task<IActionResult> GetSaleOrder(
-    long saleOrderId)
-    {
-        var result =
-            await _hubService.GetSaleOrderAsync(
-                saleOrderId);
-
-        return Ok(result);
-    }
-
-    [HttpPost("scan")]
-    public async Task<IActionResult> Scan(
-        HubScanRequestDto request)
-    {
-        var userId = long.Parse(
-            User.FindFirstValue(
-                ClaimTypes.NameIdentifier)!);
-
-        var result =
-        await _hubService.ScanAsync(
-            request,
-            userId);
-
-        return Ok(result);
-    }
-
+  
     [HttpPost("truck/scan")]
     public async Task<IActionResult> ScanHubHu(
        [FromBody] HubTruckScanRequest request)
@@ -79,21 +44,6 @@ public class HubController : ControllerBase
                 userId);
 
         return Ok(result);
-    }
-
-
-    [HttpPost("complete/{saleOrderId}")]
-    public async Task<IActionResult> CompleteReceiving(
-    long saleOrderId)
-    {
-        var userId = long.Parse(
-           User.FindFirstValue(
-               ClaimTypes.NameIdentifier)!);
-
-        await _hubService.CompleteReceivingAsync(
-            saleOrderId, userId);
-
-        return Ok("Receiving completed");
     }
 
 

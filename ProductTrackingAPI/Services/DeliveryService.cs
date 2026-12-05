@@ -100,20 +100,16 @@ public class DeliveryService : IDeliveryService
 
             saleOrder.DeliveredHuCount += 1;
 
-            saleOrder.Status =
-                saleOrder.DeliveredHuCount ==
-                saleOrder.LoadedHuCount
-                    ? "DELIVERED"
-                    : "DELIVERING";
+            saleOrder.Status = "DELIVERING";
+
+
 
             saleOrder.UpdatedAt =
                 DateTime.UtcNow;
 
-            dispatch.Status =
-                saleOrder.DeliveredHuCount ==
-                saleOrder.LoadedHuCount
-                    ? "DELIVERED"
-                    : "DELIVERING";
+            dispatch.Status = "DELIVERING";
+
+
 
             dispatch.UpdatedAt =
                 DateTime.UtcNow;
