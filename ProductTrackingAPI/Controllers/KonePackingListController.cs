@@ -91,7 +91,7 @@ namespace ProductTrackingAPI.Controllers
                 }
 
                 var templatePath = Path.Combine(
-                    _environment.ContentRootPath,
+                    AppContext.BaseDirectory,
                     "Templates",
                     "Logistics_upload_template.xlsx");
 
@@ -99,7 +99,7 @@ namespace ProductTrackingAPI.Controllers
                 {
                     return StatusCode(
                         500,
-                        "Logistics upload template was not found.");
+                        $"Logistics Excel template not found at: {templatePath}");
                 }
 
                 // Parse, merge and generate one Excel file.
