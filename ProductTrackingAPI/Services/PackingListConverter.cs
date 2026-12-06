@@ -81,14 +81,14 @@ namespace ProductTrackingAPI.Services
             }
 
             // Equipment Number fallback.
-            foreach (var item in combinedList.Items)
-            {
-                if (string.IsNullOrWhiteSpace(item.EquipmentNumber))
-                {
-                    item.EquipmentNumber =
-                        combinedList.SalesOrderNumber;
-                }
-            }
+            //foreach (var item in combinedList.Items)
+            //{
+            //    if (string.IsNullOrWhiteSpace(item.EquipmentNumber))
+            //    {
+            //        item.EquipmentNumber =
+            //            combinedList.SalesOrderNumber;
+            //    }
+            //}
 
             // Check duplicates across all uploaded documents.
             var duplicates = combinedList.Items

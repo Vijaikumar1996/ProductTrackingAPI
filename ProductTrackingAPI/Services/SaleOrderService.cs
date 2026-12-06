@@ -98,11 +98,11 @@ public class SaleOrderService : ISaleOrderService
                             $"Row {rowNumber}: Equipment Number is required");
                     }
 
-                    if (string.IsNullOrWhiteSpace(materialId))
-                    {
-                        validationErrors.Add(
-                            $"Row {rowNumber}: Material Id is required");
-                    }
+                    //if (string.IsNullOrWhiteSpace(materialId))
+                    //{
+                    //    validationErrors.Add(
+                    //        $"Row {rowNumber}: Material Id is required");
+                    //}
 
                     if (!uploadedHuNumbers.Add(huNumber))
                     {

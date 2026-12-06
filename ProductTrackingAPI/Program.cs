@@ -90,7 +90,8 @@ builder.Services.AddCors(options =>
             .WithOrigins(allowedOrigins!)
             .AllowAnyHeader()
             .AllowAnyMethod()
-            .AllowCredentials();
+            .AllowCredentials()
+            .WithExposedHeaders("Content-Disposition");        
     });
 });
 // JWT Authentication

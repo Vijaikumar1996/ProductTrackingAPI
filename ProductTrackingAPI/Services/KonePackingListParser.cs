@@ -13,11 +13,13 @@ namespace ProductTrackingAPI.Services
         private const double LineTolerance = 2.5;
 
         private static readonly Regex OrderItemRegex = new(
-            @"Order\s*/\s*Item\s+\d+\s*/\s*(?<item>\d+)",
-            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+     @"Order\s*/\s*Item\s+(?<equipment>\d+)\s*/\s*(?<item>\d+)",
+     RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+        // Material IDs always start with KM.
+        // No fixed length restriction.
         private static readonly Regex MaterialIdRegex = new(
-            @"^[A-Z0-9][A-Z0-9_-]{5,}$",
+            @"^KM[A-Z0-9]+$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         private static readonly Regex SalesOrderRegex = new(
@@ -31,12 +33,12 @@ namespace ProductTrackingAPI.Services
         public PackingList Parse(string pdfPath)
         {
             if (!File.Exists(pdfPath))
-                throw new FileNotFoundException("PDF file not found.", pdfPath);
+                throw new FileNotFoundException(
+                    "PDF file not found.", pdfPath);
 
             using var document = PdfDocument.Open(pdfPath);
 
             var result = new PackingList();
-
             var allPageText = new List<string>();
 
             PackageData? currentPackage = null;
@@ -46,7 +48,8 @@ namespace ProductTrackingAPI.Services
             {
                 var words = page.GetWords().ToList();
 
-                allPageText.Add(string.Join(" ", words.Select(w => w.Text)));
+                allPageText.Add(
+                    string.Join(" ", words.Select(w => w.Text)));
 
                 var lines = GroupIntoLines(words);
 
@@ -57,37 +60,54 @@ namespace ProductTrackingAPI.Services
                     if (string.IsNullOrWhiteSpace(lineText))
                         continue;
 
-                    // Ignore page headers and table headings.
-                    if (lineText.Contains("Delivery number", StringComparison.OrdinalIgnoreCase)
-                        || lineText.Contains("Material_ID", StringComparison.OrdinalIgnoreCase)
-                        || lineText.Contains("Material description", StringComparison.OrdinalIgnoreCase)
-                        || lineText.Contains("Package Nr", StringComparison.OrdinalIgnoreCase))
-                    {
+                    // Ignore repeated page headers and table headings.
+                    if (IsHeaderOrFooter(lineText))
                         continue;
-                    }
 
                     // 1. Material Order/Item line.
                     var orderMatch = OrderItemRegex.Match(lineText);
 
                     if (orderMatch.Success)
                     {
-                        if (pendingMaterial == null || currentPackage == null)
+                        if (pendingMaterial == null)
                         {
-                            throw new InvalidDataException(
-                                $"Order/Item found without a material/package: {lineText}");
+                            //throw new InvalidDataException(
+                            //    $"Order/Item found without a material row: {lineText}");
+                            continue;
                         }
 
-                        pendingMaterial.Item.OrderItemNumber =
-                            orderMatch.Groups["item"].Value.PadLeft(6, '0');
+                        var equipmentNumber =
+                            orderMatch.Groups["equipment"].Value;
 
-                        result.Items.Add(pendingMaterial.Item);
+                        var orderItemNumber =
+                            orderMatch.Groups["item"].Value;
+
+                        pendingMaterial.Item.EquipmentNumber = equipmentNumber;
+
+                        pendingMaterial.Item.OrderItemNumber =
+                            orderItemNumber.PadLeft(6, '0');
+
+                        bool huAlreadyExists = result.Items.Any(x =>
+    string.Equals(
+        x.HuNumber,
+        pendingMaterial.Item.HuNumber,
+        StringComparison.OrdinalIgnoreCase));
+
+                        if (!huAlreadyExists)
+                        {
+                            result.Items.Add(pendingMaterial.Item);
+                        }
 
                         pendingMaterial = null;
+                        currentPackage = null;
+
+                        // Keep currentPackage for the next material in the same HU.
                         continue;
                     }
 
                     // 2. New package/HU row.
-                    if (TryGetPackagePosition(line, out var position, out var huNumber))
+                    if (TryGetPackagePosition(
+                        line, out var position, out var huNumber))
                     {
                         if (pendingMaterial != null)
                         {
@@ -95,101 +115,176 @@ namespace ProductTrackingAPI.Services
                                 $"Package {huNumber} started before the previous material was completed.");
                         }
 
-                        currentPackage = ReadPackage(line, position, huNumber);
+                        currentPackage = ReadPackage(
+                            line, position, huNumber);
+
                         continue;
                     }
 
-                    // 3. New material ID row.
-                    if (TryGetMaterialId(line, out var materialId))
+                    // Ignore content before the first package.
+                    if (currentPackage == null)
+                        continue;
+
+                    // 3. New material row.
+                    if (TryGetMaterialRow(
+                        line, currentPackage, out var material))
                     {
-                        if (currentPackage == null)
-                        {
-                            throw new InvalidDataException(
-                                $"Material {materialId} found before a package row.");
-                        }
+                        //if (pendingMaterial != null)
+                        //{
+                        //    throw new InvalidDataException(
+                        //        "A new material row was found before the previous material's Order/Item line.");
+                        //}
 
-                        if (pendingMaterial != null)
-                        {
-                            throw new InvalidDataException(
-                                $"Material {materialId} found before the previous material's Order/Item line.");
-                        }
-
-                        pendingMaterial = ReadMaterial(line, currentPackage, materialId);
+                        pendingMaterial = material;
                         continue;
                     }
 
                     // 4. Multiline material description.
-                    if (pendingMaterial != null)
-                    {
-                        var descriptionPart = GetTextBetween(line.Words, 165, 420);
+                    //if (pendingMaterial != null)
+                    //{
+                    //    var descriptionPart =
+                    //        GetTextBetween(line.Words, 165, 420);
 
-                        if (!string.IsNullOrWhiteSpace(descriptionPart))
-                        {
-                            pendingMaterial.Item.MaterialDescription =
-                                AppendText(
-                                    pendingMaterial.Item.MaterialDescription,
-                                    descriptionPart);
-                        }
+                    //    if (!string.IsNullOrWhiteSpace(descriptionPart))
+                    //    {
+                    //        pendingMaterial.Item.MaterialDescription =
+                    //            AppendText(
+                    //                pendingMaterial.Item.MaterialDescription,
+                    //                descriptionPart);
+                    //    }
 
-                        continue;
-                    }
+                    //    continue;
+                    //}
 
                     // 5. Multiline package description.
-                    if (currentPackage != null)
+                    if (TryGetPackageDescriptionContinuation(
+                        line, out var packageDescriptionPart))
                     {
-                        var descriptionPart = GetTextBetween(line.Words, 110, 250);
-
-                        if (!string.IsNullOrWhiteSpace(descriptionPart))
-                        {
-                            currentPackage.PackageDescription =
-                                AppendText(
-                                    currentPackage.PackageDescription,
-                                    descriptionPart);
-                        }
+                        currentPackage.PackageDescription =
+                            AppendText(
+                                currentPackage.PackageDescription,
+                                packageDescriptionPart);
                     }
                 }
             }
 
-            if (pendingMaterial != null)
-            {
-                throw new InvalidDataException(
-                    $"Missing Order/Item line for material {pendingMaterial.Item.MaterialId}.");
-            }
+            //// Check for an unfinished material row.
+            //if (pendingMaterial != null)
+            //{
+            //    throw new InvalidDataException(
+            //        $"Missing Order/Item line for material {pendingMaterial.Item.MaterialId}.");
+            //}
 
             // Extract document-level information.
-            var fullText = string.Join(Environment.NewLine, allPageText);
+            var fullText = string.Join(
+                Environment.NewLine, allPageText);
 
-            result.SalesOrderNumber =
-                SalesOrderRegex.Match(fullText).Groups[1].Value;
+            result.SalesOrderNumber = result.Items[0].EquipmentNumber;
+            //SalesOrderRegex.Match(fullText).Groups[1].Value;
 
-            result.DeliveryNumber =
-                DeliveryRegex.Match(fullText).Groups[1].Value;
+            //result.DeliveryNumber =
+            //    DeliveryRegex.Match(fullText).Groups[1].Value;
 
             if (string.IsNullOrWhiteSpace(result.SalesOrderNumber))
-                throw new InvalidDataException("Sales Order Number not found.");
+                throw new InvalidDataException(
+                    "Sales Order Number not found.");
 
-            if (string.IsNullOrWhiteSpace(result.DeliveryNumber))
-                throw new InvalidDataException("Delivery Number not found.");
+            //if (string.IsNullOrWhiteSpace(result.DeliveryNumber))
+            //    throw new InvalidDataException(
+            //        "Delivery Number not found.");
 
             if (result.Items.Count == 0)
-                throw new InvalidDataException("No material records were extracted.");
+                throw new InvalidDataException(
+                    "No material records were extracted.");
 
-            // Apply document-level equipment number fallback.
-            foreach (var item in result.Items)
-            {
-                if (string.IsNullOrWhiteSpace(item.EquipmentNumber))
-                    item.EquipmentNumber = result.SalesOrderNumber;
-            }
+            //// Equipment Number fallback.
+            //foreach (var item in result.Items)
+            //{
+            //    if (string.IsNullOrWhiteSpace(item.EquipmentNumber))
+            //    {
+            //        item.EquipmentNumber =
+            //            result.SalesOrderNumber;
+            //    }
+            //}
 
             ValidateResult(result);
 
             return result;
         }
 
-        private static List<PdfLine> GroupIntoLines(List<Word> words)
+        // -------------------------------------------------------
+        // HEADER / FOOTER FILTER
+        // -------------------------------------------------------
+
+        private static bool IsHeaderOrFooter(string line)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+                return true;
+
+            var normalized = Regex.Replace(
+                line.Trim(), @"\s+", " ");
+
+            return normalized.Contains(
+                       "KONE Elevator India Private Ltd",
+                       StringComparison.OrdinalIgnoreCase)
+                   || normalized.Contains(
+                       "KONE Elevator India Private Limited",
+                       StringComparison.OrdinalIgnoreCase)
+                   || normalized.Contains(
+                       "Delivery note / Packing List",
+                       StringComparison.OrdinalIgnoreCase)
+                   || normalized.Contains(
+                       "Delivery number",
+                       StringComparison.OrdinalIgnoreCase)
+                   || normalized.Contains(
+                       "Material_ID",
+                       StringComparison.OrdinalIgnoreCase)
+                   || normalized.Contains(
+                       "Material description",
+                       StringComparison.OrdinalIgnoreCase)
+                   || normalized.Contains(
+                       "Package Nr",
+                       StringComparison.OrdinalIgnoreCase);
+        }
+
+        // -------------------------------------------------------
+        // PACKAGE DESCRIPTION CONTINUATION
+        // -------------------------------------------------------
+
+        private static bool TryGetPackageDescriptionContinuation(
+            PdfLine line,
+            out string description)
+        {
+            description = "";
+
+            var descriptionText =
+                GetTextBetween(line.Words, 60, 420);
+
+            if (string.IsNullOrWhiteSpace(descriptionText))
+                return false;
+
+            // Do not treat a line with material quantity/UOM
+            // as a package description continuation.
+            var materialRowValues =
+                GetTextBetween(line.Words, 420, 560);
+
+            if (!string.IsNullOrWhiteSpace(materialRowValues))
+                return false;
+
+            description = descriptionText;
+
+            return true;
+        }
+
+        // -------------------------------------------------------
+        // PDF LINE GROUPING
+        // -------------------------------------------------------
+
+        private static List<PdfLine> GroupIntoLines(
+            List<Word> words)
         {
             var sortedWords = words
-                .OrderByDescending(w => GetCenterY(w))
+                .OrderByDescending(GetCenterY)
                 .ThenBy(w => w.BoundingBox.Left)
                 .ToList();
 
@@ -228,17 +323,20 @@ namespace ProductTrackingAPI.Services
 
         private static double GetCenterY(Word word)
         {
-            return (word.BoundingBox.Top + word.BoundingBox.Bottom) / 2;
+            return (word.BoundingBox.Top +
+                    word.BoundingBox.Bottom) / 2;
         }
 
         private static double GetCenterX(Word word)
         {
-            return (word.BoundingBox.Left + word.BoundingBox.Right) / 2;
+            return (word.BoundingBox.Left +
+                    word.BoundingBox.Right) / 2;
         }
 
         private static string GetText(List<Word> words)
         {
-            return string.Join(" ", words.Select(w => w.Text)).Trim();
+            return string.Join(
+                " ", words.Select(w => w.Text)).Trim();
         }
 
         private static string GetTextBetween(
@@ -259,25 +357,63 @@ namespace ProductTrackingAPI.Services
             ).Trim();
         }
 
+        // -------------------------------------------------------
+        // PACKAGE DETECTION
+        // -------------------------------------------------------
+
+        //private static bool TryGetPackagePosition(
+        //    PdfLine line,
+        //    out string position,
+        //    out string huNumber)
+        //{
+        //    position = "";
+        //    huNumber = "";
+
+        //    var positionText =
+        //        GetTextBetween(line.Words, 20, 50);
+
+        //    var huText =
+        //        GetTextBetween(line.Words, 50, 110);
+
+        //    if (!Regex.IsMatch(positionText, @"^\d{1,3}$"))
+        //        return false;
+
+        //    if (!Regex.IsMatch(huText, @"^\d{7,12}$"))
+        //        return false;
+
+        //    position = positionText;
+        //    huNumber = huText;
+
+        //    return true;
+        //}
+
         private static bool TryGetPackagePosition(
-            PdfLine line,
-            out string position,
-            out string huNumber)
+    PdfLine line,
+    out string position,
+    out string huNumber)
         {
             position = "";
             huNumber = "";
 
-            var positionText = GetTextBetween(line.Words, 20, 50);
-            var huText = GetTextBetween(line.Words, 50, 110);
+            var positionText =
+                GetTextBetween(line.Words, 20, 50);
 
-            if (!Regex.IsMatch(positionText, @"^\d{1,3}$"))
+            var huText =
+                GetTextBetween(line.Words, 50, 110);
+
+            if (!Regex.IsMatch(positionText.Trim(), @"^\d{1,3}$"))
                 return false;
 
-            if (!Regex.IsMatch(huText, @"^\d{7,12}$"))
+            // Extract only the leading numeric HU value.
+            var huMatch = Regex.Match(
+                huText.Trim(),
+                @"^(\d{7,12})");
+
+            if (!huMatch.Success)
                 return false;
 
-            position = positionText;
-            huNumber = huText;
+            position = positionText.Trim();
+            huNumber = huMatch.Groups[1].Value;
 
             return true;
         }
@@ -292,8 +428,8 @@ namespace ProductTrackingAPI.Services
                 Position = position,
                 HuNumber = huNumber,
 
-                PackageDescription = GetTextBetween(
-                    line.Words, 110, 245),
+                PackageDescription =
+                    GetTextBetween(line.Words, 110, 245),
 
                 Length = ParseNumber(
                     GetTextBetween(line.Words, 240, 300), false),
@@ -315,26 +451,56 @@ namespace ProductTrackingAPI.Services
             };
         }
 
-        private static bool TryGetMaterialId(
-            PdfLine line,
-            out string materialId)
-        {
-            materialId = GetTextBetween(line.Words, 60, 165);
+        // -------------------------------------------------------
+        // MATERIAL ROW DETECTION
+        // -------------------------------------------------------
 
-            return MaterialIdRegex.IsMatch(materialId);
-        }
-
-        private static MaterialData ReadMaterial(
+        private static bool TryGetMaterialRow(
             PdfLine line,
             PackageData package,
-            string materialId)
+            out MaterialData material)
         {
+            material = null!;
+
+            var materialId =
+                GetTextBetween(line.Words, 60, 165).Trim();
+
+            var materialDescription =
+                GetTextBetween(line.Words, 165, 420);
+
+            var quantityText =
+                GetTextBetween(line.Words, 420, 510);
+
+            var uom =
+                GetTextBetween(line.Words, 510, 560);
+
+            var hasValidMaterialId =
+                !string.IsNullOrWhiteSpace(materialId)
+                && MaterialIdRegex.IsMatch(materialId);
+
+            var hasMaterialDetails =
+                !string.IsNullOrWhiteSpace(materialDescription)
+                && (
+                    !string.IsNullOrWhiteSpace(quantityText)
+                    || !string.IsNullOrWhiteSpace(uom)
+                );
+
+            if (!hasValidMaterialId && !hasMaterialDetails)
+                return false;
+
+            // Material ID is optional.
+            // Keep it empty when it is missing.
+            if (!hasValidMaterialId)
+                materialId = "";
+
             var item = new PackingListItem
             {
                 HuNumber = package.HuNumber,
+
                 MaterialId = materialId,
 
-                PackageDescription = package.PackageDescription,
+                PackageDescription =
+                    package.PackageDescription,
 
                 Length = package.Length,
                 Width = package.Width,
@@ -344,21 +510,26 @@ namespace ProductTrackingAPI.Services
                 GrossWeight = package.GrossWeight,
                 Volume = package.Volume,
 
-                MaterialDescription = GetTextBetween(
-                    line.Words, 165, 420),
+                MaterialDescription =
+                    materialDescription,
 
                 Quantity = ParseNumber(
-                    GetTextBetween(line.Words, 420, 510), true),
+                    quantityText, true),
 
-                Uom = GetTextBetween(
-                    line.Words, 510, 560)
+                Uom = uom
             };
 
-            return new MaterialData
+            material = new MaterialData
             {
                 Item = item
             };
+
+            return true;
         }
+
+        // -------------------------------------------------------
+        // NUMBER PARSING
+        // -------------------------------------------------------
 
         private static decimal? ParseNumber(
             string value,
@@ -403,7 +574,13 @@ namespace ProductTrackingAPI.Services
             return null;
         }
 
-        private static string AppendText(string existing, string addition)
+        // -------------------------------------------------------
+        // TEXT HELPERS
+        // -------------------------------------------------------
+
+        private static string AppendText(
+            string existing,
+            string addition)
         {
             if (string.IsNullOrWhiteSpace(existing))
                 return addition.Trim();
@@ -411,31 +588,48 @@ namespace ProductTrackingAPI.Services
             return $"{existing.Trim()} {addition.Trim()}";
         }
 
+        // -------------------------------------------------------
+        // VALIDATION
+        // -------------------------------------------------------
+
         private static void ValidateResult(PackingList result)
         {
-            var missingMaterialIds = result.Items
-                .Where(x => string.IsNullOrWhiteSpace(x.MaterialId))
+            // Material IDs are optional.
+            // Validate the KM prefix only when an ID exists.
+            var invalidMaterialIds = result.Items
+                .Where(x =>
+                    !string.IsNullOrWhiteSpace(x.MaterialId)
+                    && !MaterialIdRegex.IsMatch(x.MaterialId))
                 .ToList();
 
-            if (missingMaterialIds.Count > 0)
-                throw new InvalidDataException("Some material IDs are missing.");
+            if (invalidMaterialIds.Count > 0)
+            {
+                throw new InvalidDataException(
+                    "One or more Material IDs are invalid. Material IDs must start with KM.");
+            }
 
             var missingOrderItems = result.Items
-                .Where(x => string.IsNullOrWhiteSpace(x.OrderItemNumber))
+                .Where(x =>
+                    string.IsNullOrWhiteSpace(x.OrderItemNumber))
                 .ToList();
 
             if (missingOrderItems.Count > 0)
-                throw new InvalidDataException("Some Order Item Numbers are missing.");
+            {
+                throw new InvalidDataException(
+                    "Some Order Item Numbers are missing.");
+            }
 
             var invalidDescriptions = result.Items
                 .Where(x =>
-                    x.MaterialDescription.Length > 255 ||
-                    x.PackageDescription.Length > 255)
+                    (x.MaterialDescription?.Length ?? 0) > 255
+                    || (x.PackageDescription?.Length ?? 0) > 255)
                 .ToList();
 
             if (invalidDescriptions.Count > 0)
+            {
                 throw new InvalidDataException(
                     "One or more descriptions exceed 255 characters.");
+            }
 
             var duplicateRows = result.Items
                 .GroupBy(x => new
@@ -448,9 +642,15 @@ namespace ProductTrackingAPI.Services
                 .ToList();
 
             if (duplicateRows.Count > 0)
+            {
                 throw new InvalidDataException(
                     "Duplicate HU / Order Item / Material combinations found.");
+            }
         }
+
+        // -------------------------------------------------------
+        // INTERNAL CLASSES
+        // -------------------------------------------------------
 
         private class PdfLine
         {
@@ -462,15 +662,21 @@ namespace ProductTrackingAPI.Services
         private class PackageData
         {
             public string Position { get; set; } = "";
+
             public string HuNumber { get; set; } = "";
+
             public string PackageDescription { get; set; } = "";
 
             public decimal? Length { get; set; }
+
             public decimal? Width { get; set; }
+
             public decimal? Height { get; set; }
 
             public decimal? NetWeight { get; set; }
+
             public decimal? GrossWeight { get; set; }
+
             public decimal? Volume { get; set; }
         }
 
