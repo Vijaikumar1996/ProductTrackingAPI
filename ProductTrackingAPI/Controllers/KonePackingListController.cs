@@ -28,10 +28,16 @@ namespace ProductTrackingAPI.Controllers
         public async Task<IActionResult> Convert(
             [FromForm] List<IFormFile> files)
         {
+
             if (files == null || files.Count == 0)
             {
                 return BadRequest(
                     "Please upload at least one PDF file.");
+            }
+            if (files.Count > 0)
+            {
+                return BadRequest(
+                    $"Maximum limit reached. Please contact administrator");
             }
 
             if (files.Count > MaxFileCount)
