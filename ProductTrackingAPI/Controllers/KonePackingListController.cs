@@ -34,11 +34,11 @@ namespace ProductTrackingAPI.Controllers
                 return BadRequest(
                     "Please upload at least one PDF file.");
             }
-            if (files.Count > 0)
-            {
-                return BadRequest(
-                    $"Maximum limit reached. Please contact administrator");
-            }
+            //if (files.Count > 0)
+            //{
+            //    return BadRequest(
+            //        $"Maximum limit reached. Please contact administrator");
+            //}
 
             if (files.Count > MaxFileCount)
             {
